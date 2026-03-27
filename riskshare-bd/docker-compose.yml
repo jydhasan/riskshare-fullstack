@@ -1,0 +1,43 @@
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:16-alpine
+    container_name: riskshare_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: riskshare
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: riskshare_bd
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U riskshare -d riskshare_bd"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # FastAPI Backend
+  api:
+    build: .
+    container_name: riskshare_api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://riskshare:password@db:5432/riskshare_bd
+      SECRET_KEY: change-this-in-production-minimum-32-characters
+      DEBUG: "False"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "
+        python seed.py &&
+        uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+      "
+
+volumes:
+  postgres_data:
